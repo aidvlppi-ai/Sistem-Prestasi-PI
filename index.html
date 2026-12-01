@@ -321,7 +321,7 @@
 
                                     <label class="flex items-center p-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-900 cursor-pointer transition select-none">
                                         <input type="checkbox" id="tick-broadcast" value="20" onchange="calculatePercentage()"
-                                            class="w-4 h-4 text-blue-600 rounded border-slate-700 bg-slate-950 focus:ring-blue-500">
+                                            class="w-4 h-4 text-blue-600 rounded border-slate-700 bg-slate-900 focus:ring-blue-500">
                                         <div class="ml-3 flex-grow flex justify-between items-center text-xs">
                                             <span class="font-medium text-slate-300">Hebahan / Publisiti</span>
                                             <span class="bg-amber-950 text-amber-300 border border-amber-800/80 font-semibold px-2 py-0.5 rounded-md">20%</span>
@@ -330,7 +330,7 @@
 
                                     <label class="flex items-center p-2.5 rounded-xl border border-slate-800 bg-slate-950 hover:bg-slate-900 cursor-pointer transition select-none">
                                         <input type="checkbox" id="tick-execution" value="40" onchange="calculatePercentage()"
-                                            class="w-4 h-4 text-blue-600 rounded border-slate-700 bg-slate-950 focus:ring-blue-500">
+                                            class="w-4 h-4 text-blue-600 rounded border-slate-700 bg-slate-900 focus:ring-blue-500">
                                         <div class="ml-3 flex-grow flex justify-between items-center text-xs">
                                             <span class="font-medium text-slate-300">Pelaksanaan Program / Tugasan</span>
                                             <span class="bg-emerald-950 text-emerald-300 border border-emerald-800/80 font-semibold px-2 py-0.5 rounded-md">40%</span>
@@ -1286,7 +1286,7 @@
                 const presetUnit = UNIT_DATA_PRESETS[selectedUnit];
                 if (presetUnit) {
                     const skopList = Object.keys(presetUnit);
-                    skopSelect.innerHTML = `<option value="" disabled selected>-- Sila Pilih Skop Kerja (${skopList.length} Pilihan) --</option>`;
+                    skopSelect.innerHTML = `<option value="" disabled selected>-- Pilih Skop Kerja (${skopList.length} Pilihan) --</option>`;
                     skopList.forEach(item => {
                         const opt = document.createElement('option');
                         opt.value = item;
@@ -1389,6 +1389,7 @@
             // Tambah ke senarai rekod semasa
             currentSessionRecords.unshift(newRecord);
             saveLocalRecords();
+            renderRecordsTable();
 
             // Kemaskini pemetaan dropdown awan & borang utama supaya tugasan baharu terus tersedia
             if (!cloudUnitMapping[unit]) cloudUnitMapping[unit] = {};
@@ -1403,6 +1404,10 @@
             // Jika borang kiri sedang memilih Unit & Skop yang sama, muat semula senarai Nama Kerja
             const mainUnit = document.getElementById('unit-select')?.value;
             const mainSkop = document.getElementById('skop-select')?.value;
+            if (mainUnit === unit && mainSkop === skop) {
+                handleSkopChange();
+            }
+
             // Hantar ke Google Sheet menggunakan tindakan khas addExtraTask
             if (webhookUrl) {
                 try {
@@ -1438,7 +1443,7 @@
                     if (resultJson && resultJson.status === "error") {
                         showToast(resultJson.message || "Gagal menyimpan tugas tambahan.", "error");
                     } else {
-                        showToast(`Tugas tambahan "${kerja}" Berjaya disimpan!`, "success");
+                        showToast(`Tugas tambahan "${kerja}" berjaya disimpan!`, "success");
                     }
                 } catch (err) {
                     console.error("Ralat simpan tugas tambahan ke cloud:", err);
@@ -1891,17 +1896,37 @@
         }
 
         function resetWorkForm() {
+            // Kekalkan pilihan Unit dan Skop Kerja semasa supaya tapisan jadual tidak reset
             const unitSelect = document.getElementById('unit-select');
-            if (unitSelect) unitSelect.value = "";
-
             const skopSelect = document.getElementById('skop-select');
-            if (skopSelect) {
-                skopSelect.innerHTML = `<option value="" disabled selected>-- Sila Pilih Unit Dahulu --</option>`;
-            }
+            const currentUnit = unitSelect ? unitSelect.value : "";
+            const currentSkop = skopSelect ? skopSelect.value : "";
 
             const kerjaSelect = document.getElementById('kerja-select');
             if (kerjaSelect) {
-                kerjaSelect.innerHTML = `<option value="" disabled selected>-- Sila Pilih Skop Kerja Dahulu --</option>`;
+                if (currentUnit && currentSkop) {
+                    // Muat semula senarai Nama Kerja bagi skop semasa dan reset pilihannya sahaja
+                    let kerjaList = [];
+                    if (cloudUnitMapping[currentUnit] && cloudUnitMapping[currentUnit][currentSkop]) {
+                        kerjaList = cloudUnitMapping[currentUnit][currentSkop];
+                    } else if (UNIT_DATA_PRESETS[currentUnit] && UNIT_DATA_PRESETS[currentUnit][currentSkop]) {
+                        kerjaList = UNIT_DATA_PRESETS[currentUnit][currentSkop];
+                    }
+
+                    if (kerjaList.length > 0) {
+                        kerjaSelect.innerHTML = `<option value="" disabled selected>-- Sila Pilih Nama / Deskripsi Kerja (${kerjaList.length} Tugasan) --</option>`;
+                        kerjaList.forEach(namaKerja => {
+                            const opt = document.createElement('option');
+                            opt.value = namaKerja;
+                            opt.textContent = namaKerja;
+                            kerjaSelect.appendChild(opt);
+                        });
+                    } else {
+                        kerjaSelect.value = "";
+                    }
+                } else {
+                    kerjaSelect.innerHTML = `<option value="" disabled selected>-- Sila Pilih Skop Kerja Dahulu --</option>`;
+                }
             }
 
             const dateStart = document.getElementById('date-start');
@@ -1935,9 +1960,15 @@
             updateFileCardUI();
 
             currentMeetingCount = 0;
-            setMeetingMode(false);
+            if (currentSkop) {
+                detectAndApplyMeetingMode("", currentSkop);
+            } else {
+                setMeetingMode(false);
+            }
             calculatePercentage();
-            renderRecordsTable(true);
+
+            // Papar jadual dengan mengekalkan tapisan Unit & Skop semasa (ignoreFilter = false)
+            renderRecordsTable(false);
         }
 
         function parsePercentageValue(val) {
@@ -2211,7 +2242,7 @@
                     }
                 }
 
-                showToast(isUpdate ? "Berjaya dikemaskini di Google Sheet & Drive." : "Berjaya disimpan ke Google Sheet & Drive.", "success");
+                showToast(isUpdate ? "Berjaya dikemaskini." : "Berjaya disimpan.", "success");
             } catch (error) {
                 console.error("Ralat simpan ke cloud:", error);
                 showToast("Ralat menghubungi Google Sheet. Semak sambungan atau status deploy.", "error");
